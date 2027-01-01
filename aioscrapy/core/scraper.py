@@ -30,6 +30,7 @@ The module contains two main classes:
           处理响应并提取项目
 """
 import asyncio
+from dataclasses import asdict, is_dataclass
 from typing import Any, AsyncGenerator, Set, Union, Optional
 
 import aioscrapy
@@ -559,8 +560,8 @@ class Scraper:
 
         - Request: Schedule it for crawling
           Request：安排它进行爬取
-        - dict: Process it through the item pipeline
-          dict：通过项目管道处理它
+        - dict or dataclass instance: Process it as a dict through the item pipeline
+          字典或数据类实例：以字典形式交给项目管道
         - None: Ignore it
           None：忽略它
         - Other types: Log an error
@@ -569,8 +570,8 @@ class Scraper:
         Args:
             output: The output from the spider to process.
                    要处理的爬虫输出。
-                   This can be a Request, a dict (item), None, or any other type.
-                   这可以是Request、dict（项目）、None或任何其他类型。
+                   This can be a Request, dict, dataclass instance, or None.
+                   这可以是 Request、字典、数据类实例或 None。
             request: The original request that generated this output.
                     生成此输出的原始请求。
                     This is used for logging and tracking purposes.
@@ -585,11 +586,13 @@ class Scraper:
             # Schedule new requests for crawling
             # 安排新请求进行爬取
             await self.crawler.engine.crawl(request=output)
-        elif isinstance(output, dict):
+        elif isinstance(output, dict) or (is_dataclass(output) and not isinstance(output, type)):
             # Process items through the item pipeline
             # 通过项目管道处理项目
             self.slot.itemproc_size += 1
             try:
+                if not isinstance(output, dict):
+                    output = asdict(output)
                 # Process the item through the pipeline
                 # 通过管道处理项目
                 item = await self.itemproc.process_item(output, self.spider)
